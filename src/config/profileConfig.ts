@@ -39,11 +39,5 @@ export const profileConfig: ProfileConfig = {
 			url: "mailto:yuanting051111@163.com",
 			showName: false,
 		},
-		{
-			name: "RSS",
-			icon: "fa7-solid:rss",
-			url: "/rss/",
-			showName: false,
-		},
 	],
 };
