@@ -36,14 +36,18 @@ jobs:
       - name: Build site
         run: pnpm build
 
+      - name: Build and export Docker image
+        run: |
+          docker build --pull --tag yuanting-blog:latest --file deploy/Dockerfile .
+          docker save yuanting-blog:latest | gzip > yuanting-blog-image.tar.gz
+
       - name: Upload deployment bundle
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: deployment-bundle
           path: |
-            dist/
+            yuanting-blog-image.tar.gz
             compose.yaml
-            deploy/nginx.conf
           if-no-files-found: error
 
   deploy:
@@ -62,12 +66,10 @@ jobs:
           DEPLOY_PATH: /www/wwwroot/yuanting.zh.kg
         run: |
           set -euo pipefail
-          command -v rsync >/dev/null || { echo "rsync is required on the deployment runner"; exit 1; }
           docker compose version
-          mkdir -p "$DEPLOY_PATH/dist" "$DEPLOY_PATH/deploy"
-          rsync --archive --delete "$GITHUB_WORKSPACE/deployment-bundle/dist/" "$DEPLOY_PATH/dist/"
+          docker load --input "$GITHUB_WORKSPACE/deployment-bundle/yuanting-blog-image.tar.gz"
+          mkdir -p "$DEPLOY_PATH"
           install -m 644 "$GITHUB_WORKSPACE/deployment-bundle/compose.yaml" "$DEPLOY_PATH/compose.yaml"
-          install -m 644 "$GITHUB_WORKSPACE/deployment-bundle/deploy/nginx.conf" "$DEPLOY_PATH/deploy/nginx.conf"
           cd "$DEPLOY_PATH"
           docker compose run --rm --no-deps site nginx -t
           docker compose up -d --remove-orphans
