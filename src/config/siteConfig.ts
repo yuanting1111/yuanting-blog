@@ -46,7 +46,7 @@ export const siteConfig: SiteConfig = {
 	subtitle: "风雪会掩盖一切，也会带来新的开始",
 
 	// 站点 URL
-	site_url: "https://firefly.cuteleaf.cn",
+	site_url: "https://yuanting.zh.kg",
 
 	// 站点描述
 	description:
