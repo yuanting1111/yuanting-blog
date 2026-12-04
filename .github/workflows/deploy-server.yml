@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,57 +36,39 @@ jobs:
       - name: Build site
         run: pnpm build
 
-      - name: Check deployment secrets
-        id: deployment-secrets
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_PORT" ] || [ -z "$DEPLOY_USER" ] || \
-             [ -z "$DEPLOY_PATH" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Deployment skipped: configure all DEPLOY_* repository secrets to enable it."
-          else
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Upload deployment bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: deployment-bundle
+          path: |
+            dist/
+            compose.yaml
+            deploy/nginx.conf
+          if-no-files-found: error
 
-      - name: Configure SSH
-        if: steps.deployment-secrets.outputs.configured == 'true'
-        env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          test -n "$DEPLOY_SSH_KEY" || { echo "Missing DEPLOY_SSH_KEY secret"; exit 1; }
-          test -n "$DEPLOY_KNOWN_HOSTS" || { echo "Missing DEPLOY_KNOWN_HOSTS secret"; exit 1; }
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64, "Yuanting 博客部署"]
+    steps:
+      - name: Download deployment bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: deployment-bundle
+          path: deployment-bundle
 
-      - name: Deploy dist to server
-        if: steps.deployment-secrets.outputs.configured == 'true'
+      - name: Deploy site
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_PATH: /www/wwwroot/yuanting.zh.kg
         run: |
-          test -n "$DEPLOY_HOST" || { echo "Missing DEPLOY_HOST secret"; exit 1; }
-          test -n "$DEPLOY_PORT" || { echo "Missing DEPLOY_PORT secret"; exit 1; }
-          case "$DEPLOY_PORT" in
-            *[!0-9]*) echo "DEPLOY_PORT must be numeric"; exit 1 ;;
-          esac
-          test -n "$DEPLOY_USER" || { echo "Missing DEPLOY_USER secret"; exit 1; }
-          test -n "$DEPLOY_PATH" || { echo "Missing DEPLOY_PATH secret"; exit 1; }
-          case "$DEPLOY_PATH" in
-            /www/wwwroot/?*) ;;
-            *) echo "DEPLOY_PATH must be a site subdirectory under /www/wwwroot"; exit 1 ;;
-          esac
-          rsync --archive --compress --delete --exclude='/.well-known/' --exclude='/.user.ini' \
-            -e "ssh -p $DEPLOY_PORT -i $HOME/.ssh/id_ed25519 -o IdentitiesOnly=yes" \
-            -- dist/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+          set -euo pipefail
+          command -v rsync >/dev/null || { echo "rsync is required on the deployment runner"; exit 1; }
+          docker compose version
+          mkdir -p "$DEPLOY_PATH/dist" "$DEPLOY_PATH/deploy"
+          rsync --archive --delete "$GITHUB_WORKSPACE/deployment-bundle/dist/" "$DEPLOY_PATH/dist/"
+          install -m 644 "$GITHUB_WORKSPACE/deployment-bundle/compose.yaml" "$DEPLOY_PATH/compose.yaml"
+          install -m 644 "$GITHUB_WORKSPACE/deployment-bundle/deploy/nginx.conf" "$DEPLOY_PATH/deploy/nginx.conf"
+          cd "$DEPLOY_PATH"
+          docker compose run --rm --no-deps site nginx -t
+          docker compose up -d --remove-orphans
+          docker compose exec -T site wget -q -O /dev/null http://127.0.0.1/
