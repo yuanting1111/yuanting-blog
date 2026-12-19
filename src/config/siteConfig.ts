@@ -46,7 +46,7 @@ export const siteConfig: SiteConfig = {
 	subtitle: "风雪会掩盖一切，也会带来新的开始",
 
 	// 站点 URL
-	site_url: "https://yuanting.zh.kg",
+	site_url: "https://www.yuanting1111.top",
 
 	// 站点描述
 	description:
@@ -127,7 +127,7 @@ export const siteConfig: SiteConfig = {
 	},
 
 	// 站点开始日期，用于统计运行天数
-	siteStartDate: "2025-01-01",
+	siteStartDate: "2026-12-02",
 
 	// 站点时区（IANA 时区字符串），用于格式化bangumi、rss里的构建日期时间等等..
 	// 示例："Asia/Shanghai", "UTC", 如果为空，则按照构建服务器的时区进行时区转换
