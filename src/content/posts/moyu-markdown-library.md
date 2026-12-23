@@ -15,6 +15,8 @@ slug: moyu-markdown-library
 
 项目地址：[yuanting1111/moyu-markdown-library](https://github.com/yuanting1111/moyu-markdown-library)
 
+在线体验：[moyu.yuanting111.top](https://moyu.yuanting111.top)
+
 ## 它是什么
 
 墨屿的定位是一个轻量、近似无服务器架构的 Markdown 文档库。它使用 Python 和 Flask 提供应用接口，以 SQLite 保存文档内容和目录信息；打开网页后，可以浏览文档、搜索目录，也可以在通过管理员验证后进行编辑和整理。
